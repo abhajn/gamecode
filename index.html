@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Word Connections</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+
+        :root {
+            --bg-color: #f8f9fa;
+            --text-color: #212529;
+            --card-bg: #e9ecef;
+            --card-selected: #495057;
+            --card-selected-text: #fff;
+            --accent-color: #6c757d;
+            
+            /* Category Colors (revealed on solve) */
+            --cat-1: #ffd43b; /* Yellow */
+            --cat-2: #a5d8ff; /* Blue */
+            --cat-3: #b2f2bb; /* Green */
+            --cat-4: #ffc9c9; /* Red */
+            --cat-5: #e599f7; /* Purple */
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            touch-action: manipulation;
+        }
+
+        h1 {
+            margin: 10px 0 20px 0;
+            font-weight: 800;
+            letter-spacing: -1px;
+        }
+
+        /* --- Game Container --- */
+        #game-container {
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        /* --- Solved Rows --- */
+        .solved-row {
+            width: 100%;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: 600;
+            display: flex;
+            flex-direction: column;
+            animation: popIn 0.5s ease;
+            box-sizing: border-box;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        
+        .solved-category {
+            font-size: 0.9em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+
+        .solved-words {
+            font-size: 1.1em;
+            font-weight: 400;
+        }
+
+        /* --- Grid --- */
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 8px;
+            padding: 0;
+            aspect-ratio: 4/3; /* Rectangular shape */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            font-weight: 700;
+            font-size: 0.9rem; /* Scalable font */
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.2s, color 0.2s;
+            user-select: none;
+            box-shadow: 0 2px 0 rgba(0,0,0,0.1);
+            text-transform: uppercase;
+        }
+
+        .card:active {
+            transform: scale(0.95);
+        }
+
+        .card.selected {
+            background-color: var(--card-selected);
+            color: var(--card-selected-text);
+            transform: translateY(-2px);
+        }
+
+        /* --- Controls --- */
+        .controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            padding: 12px 20px;
+            border-radius: 50px;
+            border: 1px solid #ced4da;
+            background: white;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .btn:hover {
+            background-color: #e9ecef;
+        }
+
+        .btn.submit {
+            background-color: #212529;
+            color: white;
+            border-color: #212529;
+        }
+
+        .btn.submit:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* --- Mistake Counter --- */
+        .mistakes {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 600;
+            color: #495057;
+        }
+
+        .dot {
+            width: 12px;
+            height: 12px;
+            background-color: #495057;
+            border-radius: 50%;
+            transition: transform 0.3s, opacity 0.3s;
+        }
+
+        .dot.lost {
+            opacity: 0.2;
+            transform: scale(0.5);
+        }
+
+        /* --- Animations --- */
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.9); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .shake {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        /* --- Toast Notification --- */
+        #toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #333;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 50px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            font-weight: 600;
+            z-index: 100;
+        }
+
+        /* --- Mobile Adjustments --- */
+        @media (max-width: 480px) {
+            #grid {
+                gap: 8px;
+            }
+            .card {
+                font-size: 0.75rem; /* Smaller text on mobile */
+                aspect-ratio: 1/1; /* Square on mobile */
+                padding: 5px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Connections</h1>
+
+    <div id="game-container">
+        <!-- Solved categories appear here -->
+        <div id="solved-container"></div>
+
+        <!-- The Grid -->
+        <div id="grid"></div>
+
+        <!-- Feedback Messages -->
+        <div class="mistakes">
+            Mistakes remaining:
+            <div id="lives-container" style="display:flex; gap:8px; margin-left: 8px;">
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+            </div>
+        </div>
+        
+        <!-- Controls -->
+        <div class="controls">
+            <button class="btn" onclick="game.shuffle()">Shuffle</button>
+            <button class="btn" onclick="game.deselectAll()">Deselect All</button>
+            <button class="btn submit" id="submit-btn" onclick="game.submitGuess()">Submit</button>
+        </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script>
+        // --- Game Data ---
+        // EDIT THIS SECTION to change your words!
+        const levelData = [
+            {
+                category: "PLANETS",
+                items: ["MERCURY", "VENUS", "EARTH", "MARS"],
+                color: "var(--cat-1)"
+            },
+            {
+                category: "FRUITS",
+                items: ["APPLE", "BANANA", "CHERRY", "DATE"],
+                color: "var(--cat-2)"
+            },
+            {
+                category: "COLORS",
+                items: ["RED", "BLUE", "GREEN", "YELLOW"],
+                color: "var(--cat-3)"
+            },
+            {
+                category: "CODING LANGUAGES",
+                items: ["PYTHON", "JAVA", "RUBY", "RUST"],
+                color: "var(--cat-4)"
+            },
+            {
+                category: "CHESS PIECES",
+                items: ["KING", "QUEEN", "ROOK", "PAWN"],
+                color: "var(--cat-5)"
+            }
+        ];
+
+        class ConnectionsGame {
+            constructor() {
+                this.words = []; // Current words in the grid
+                this.selectedIds = new Set(); // Ids of currently selected cards
+                this.solvedCategories = []; // Categories already found
+                this.lives = 4;
+                this.isAnimating = false;
+                
+                this.init();
+            }
+
+            init() {
+                // Flatten data into a list of card objects
+                let idCounter = 0;
+                this.allCards = [];
+                
+                levelData.forEach(group => {
+                    group.items.forEach(word => {
+                        this.allCards.push({
+                            id: idCounter++,
+                            word: word,
+                            category: group.category,
+                            color: group.color
+                        });
+                    });
+                });
+
+                // Start with all cards active
+                this.words = [...this.allCards];
+                this.shuffle(); // Initial shuffle
+                this.render();
+            }
+
+            shuffle() {
+                // Fisher-Yates shuffle
+                for (let i = this.words.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [this.words[i], this.words[j]] = [this.words[j], this.words[i]];
+                }
+                // Re-render only grid, keeping solved stuff intact
+                this.renderGrid();
+            }
+
+            toggleSelect(id) {
+                if (this.isAnimating) return;
+
+                if (this.selectedIds.has(id)) {
+                    this.selectedIds.delete(id);
+                } else {
+                    if (this.selectedIds.size < 4) {
+                        this.selectedIds.add(id);
+                    }
+                }
+                this.renderGrid();
+            }
+
+            deselectAll() {
+                this.selectedIds.clear();
+                this.renderGrid();
+            }
+
+            async submitGuess() {
+                if (this.selectedIds.size !== 4 || this.isAnimating) return;
+
+                this.isAnimating = true;
+                const selectedCards = this.words.filter(card => this.selectedIds.has(card.id));
+                
+                // Check if all selected cards belong to the same category
+                const firstCategory = selectedCards[0].category;
+                const isMatch = selectedCards.every(card => card.category === firstCategory);
+
+                // Wait a tiny bit for UI feedback
+                await new Promise(r => setTimeout(r, 200));
+
+                if (isMatch) {
+                    this.handleSuccess(firstCategory, selectedCards);
+                } else {
+                    // Check "One Away" logic
+                    const categoriesCounts = {};
+                    selectedCards.forEach(c => {
+                        categoriesCounts[c.category] = (categoriesCounts[c.category] || 0) + 1;
+                    });
+                    const isOneAway = Object.values(categoriesCounts).some(count => count === 3);
+
+                    this.handleFailure(isOneAway);
+                }
+            }
+
+            handleSuccess(categoryName, cards) {
+                // Find color
+                const groupData = levelData.find(g => g.category === categoryName);
+                
+                // Remove from grid
+                this.words = this.words.filter(card => !this.selectedIds.has(card.id));
+                this.selectedIds.clear();
+
+                // Add to solved list
+                this.solvedCategories.push({
+                    name: categoryName,
+                    words: cards.map(c => c.word).join(", "),
+                    color: groupData.color
+                });
+
+                this.render(); // Full re-render to move grid items
+                this.isAnimating = false;
+
+                if (this.words.length === 0) {
+                    this.showToast("🎉 Perfect! You won!");
+                    this.createConfetti();
+                }
+            }
+
+            handleFailure(oneAway) {
+                const gridEl = document.getElementById('grid');
+                
+                // Apply shake animation to selected cards
+                const cardEls = gridEl.querySelectorAll('.selected');
+                cardEls.forEach(el => el.classList.add('shake'));
+
+                if (oneAway) {
+                    this.showToast("One away...");
+                } else {
+                    this.showToast("Not a match");
+                }
+
+                setTimeout(() => {
+                    cardEls.forEach(el => el.classList.remove('shake'));
+                    this.lives--;
+                    this.updateLives();
+                    this.isAnimating = false;
+
+                    if (this.lives === 0) {
+                        this.showToast("Game Over!");
+                        this.revealAll();
+                    }
+                }, 500);
+            }
+
+            revealAll() {
+                // Auto-solve remaining
+                // Group remaining words by category
+                const remainingGroups = {};
+                this.words.forEach(card => {
+                    if(!remainingGroups[card.category]) remainingGroups[card.category] = [];
+                    remainingGroups[card.category].push(card);
+                });
+
+                this.words = []; // Clear grid
+                
+                // Add to solved list visually
+                Object.keys(remainingGroups).forEach(cat => {
+                    const groupData = levelData.find(g => g.category === cat);
+                    this.solvedCategories.push({
+                        name: cat,
+                        words: remainingGroups[cat].map(c => c.word).join(", "),
+                        color: groupData.color
+                    });
+                });
+                
+                this.render();
+            }
+
+            updateLives() {
+                const dots = document.querySelectorAll('.dot');
+                dots.forEach((dot, index) => {
+                    if (index >= this.lives) {
+                        dot.classList.add('lost');
+                    }
+                });
+            }
+
+            showToast(msg) {
+                const toast = document.getElementById('toast');
+                toast.textContent = msg;
+                toast.style.opacity = '1';
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                }, 2000);
+            }
+
+            createConfetti() {
+                // Simple textual confetti
+                const colors = ['#f00', '#0f0', '#00f', '#ff0', '#0ff', '#f0f'];
+                for(let i=0; i<50; i++) {
+                    const conf = document.createElement('div');
+                    conf.style.position = 'fixed';
+                    conf.style.left = Math.random() * 100 + 'vw';
+                    conf.style.top = '-10px';
+                    conf.style.width = '10px';
+                    conf.style.height = '10px';
+                    conf.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                    conf.style.transition = 'top 2s ease-out, transform 2s linear';
+                    conf.style.zIndex = '9999';
+                    document.body.appendChild(conf);
+                    
+                    setTimeout(() => {
+                        conf.style.top = '110vh';
+                        conf.style.transform = `rotate(${Math.random() * 360}deg)`;
+                    }, 10);
+                }
+            }
+
+            render() {
+                const solvedContainer = document.getElementById('solved-container');
+                solvedContainer.innerHTML = '';
+
+                this.solvedCategories.forEach(cat => {
+                    const el = document.createElement('div');
+                    el.className = 'solved-row';
+                    el.style.backgroundColor = cat.color;
+                    el.innerHTML = `
+                        <div class="solved-category">${cat.name}</div>
+                        <div class="solved-words">${cat.words}</div>
+                    `;
+                    solvedContainer.appendChild(el);
+                });
+
+                this.renderGrid();
+                this.updateLives();
+            }
+
+            renderGrid() {
+                const grid = document.getElementById('grid');
+                grid.innerHTML = '';
+
+                this.words.forEach(card => {
+                    const el = document.createElement('div');
+                    el.className = `card ${this.selectedIds.has(card.id) ? 'selected' : ''}`;
+                    el.textContent = card.word;
+                    el.onclick = () => this.toggleSelect(card.id);
+                    grid.appendChild(el);
+                });
+
+                // Disable submit if not 4 selected
+                const submitBtn = document.getElementById('submit-btn');
+                submitBtn.disabled = this.selectedIds.size !== 4;
+            }
+        }
+
+        // Initialize Game
+        const game = new ConnectionsGame();
+
+    </script>
+</body>
+</html>
